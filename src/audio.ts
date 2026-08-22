@@ -2,8 +2,8 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * 
- * 100% Copyright-free, procedural Web Audio API synthesizer.
- * All melodies, chords, and sound effects are generated programmatically in real time.
+ * Procedurally generated audio. No external audio files are used.
+ * Music and sound effects are generated programmatically in real time.
  */
 
 // Note frequency map for procedural synthesis
