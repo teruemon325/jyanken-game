@@ -25,7 +25,7 @@ export default function App() {
   const [isShaking, setIsShaking] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
 
-  // Background music control via 100% copyright-free procedural audio engine
+  // Background music control using the procedural audio engine
   useEffect(() => {
     if (isMuted) {
       audioEngine.stopBgm();
