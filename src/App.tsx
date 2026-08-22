@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, RotateCcw, Heart, Star, Cloud, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { audioEngine } from './audio';
 
 type Choice = 'rock' | 'paper' | 'scissors';
 type Result = 'win' | 'lose' | 'draw' | null;
@@ -16,64 +17,6 @@ const choices: { id: Choice; emoji: string; label: string; color: string; hoverC
   { id: 'paper', emoji: '🖐️', label: 'パー', color: 'bg-emerald-100', hoverColor: 'hover:bg-emerald-200' },
 ];
 
-// Sound helper using Web Audio API
-const playSound = (type: 'choice' | 'win' | 'lose' | 'draw') => {
-  const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-  if (!AudioContext) return;
-  
-  const ctx = new AudioContext();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
-  const now = ctx.currentTime;
-
-  switch (type) {
-    case 'choice':
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
-      osc.start(now);
-      osc.stop(now + 0.1);
-      break;
-    case 'win':
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(523.25, now); // C5
-      osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
-      osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
-      osc.frequency.setValueAtTime(1046.50, now + 0.3); // C6
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.linearRampToValueAtTime(0, now + 0.5);
-      osc.start(now);
-      osc.stop(now + 0.5);
-      break;
-    case 'lose':
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(293.66, now); // D4
-      osc.frequency.exponentialRampToValueAtTime(146.83, now + 0.4); // D3
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.linearRampToValueAtTime(0, now + 0.4);
-      osc.start(now);
-      osc.stop(now + 0.4);
-      break;
-    case 'draw':
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.setValueAtTime(440, now + 0.15);
-      gain.gain.setValueAtTime(0.05, now);
-      gain.gain.setValueAtTime(0, now + 0.1);
-      gain.gain.setValueAtTime(0.05, now + 0.15);
-      gain.gain.linearRampToValueAtTime(0, now + 0.3);
-      osc.start(now);
-      osc.stop(now + 0.3);
-      break;
-  }
-};
-
 export default function App() {
   const [userChoice, setUserChoice] = useState<Choice | null>(null);
   const [computerChoice, setComputerChoice] = useState<Choice | null>(null);
@@ -81,33 +24,17 @@ export default function App() {
   const [score, setScore] = useState({ user: 0, computer: 0 });
   const [isShaking, setIsShaking] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
-  
-  const bgMusicRef = useRef<HTMLAudioElement | null>(null);
 
+  // Background music control via 100% copyright-free procedural audio engine
   useEffect(() => {
-    // Background music setup
-    const audio = new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3');
-    audio.loop = true;
-    audio.volume = 0.2;
-    bgMusicRef.current = audio;
-
-    return () => {
-      audio.pause();
-      bgMusicRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (bgMusicRef.current) {
-      if (isMuted) {
-        bgMusicRef.current.pause();
-      } else {
-        bgMusicRef.current.play().catch(() => {
-          // Auto-play might be blocked by browser
-          setIsMuted(true);
-        });
-      }
+    if (isMuted) {
+      audioEngine.stopBgm();
+    } else {
+      audioEngine.startBgm();
     }
+    return () => {
+      audioEngine.stopBgm();
+    };
   }, [isMuted]);
 
   const getResult = (user: Choice, computer: Choice): Result => {
@@ -125,7 +52,7 @@ export default function App() {
   const handleChoice = (choice: Choice) => {
     if (isShaking) return;
 
-    if (!isMuted) playSound('choice');
+    if (!isMuted) audioEngine.playSe('choice');
     
     setUserChoice(null);
     setComputerChoice(null);
@@ -142,9 +69,9 @@ export default function App() {
       setIsShaking(false);
 
       if (!isMuted) {
-        if (gameResult === 'win') playSound('win');
-        else if (gameResult === 'lose') playSound('lose');
-        else playSound('draw');
+        if (gameResult === 'win') audioEngine.playSe('win');
+        else if (gameResult === 'lose') audioEngine.playSe('lose');
+        else audioEngine.playSe('draw');
       }
 
       if (gameResult === 'win') {
