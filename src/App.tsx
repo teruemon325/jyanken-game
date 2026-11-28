@@ -32,8 +32,18 @@ import {
   stageBonus,
   heartBonus,
 } from './game';
-import { loadNumber, saveNumber, loadStickers, saveStickers } from './storage';
+import { loadNumber, saveNumber, loadStickers, saveStickers, loadBadges, saveBadges } from './storage';
 import { Background, Celebration, HandSlot, Hearts, PrimaryButton, SecondaryButton, Card } from './components';
+import {
+  Badge,
+  BadgeId,
+  BADGES,
+  BADGE_MAP,
+  roundBadges,
+  battleBadges,
+  SCORE_BADGE_THRESHOLD,
+  TOWER_BADGE_FLOOR,
+} from './badges';
 
 type Mode = 'story' | 'tower';
 type Screen = 'title' | 'intro' | 'battle' | 'clear' | 'gameover' | 'allclear';
@@ -81,6 +91,35 @@ export default function App() {
 
   const towerUnlocked = stickers.includes(SECRET_BOSS.id);
   const hasBaseStickers = BASE_STICKERS.every((id) => stickers.includes(id));
+
+  // Badges: a ref mirrors the list so delayed callbacks never see a stale copy.
+  const [badges, setBadges] = useState<string[]>(loadBadges);
+  const badgesRef = useRef(badges);
+  const [toasts, setToasts] = useState<{ key: number; badge: Badge }[]>([]);
+  const toastKey = useRef(0);
+  const grant = (ids: BadgeId[]) => {
+    const fresh = [...new Set(ids)].filter((id) => !badgesRef.current.includes(id));
+    if (fresh.length === 0) return;
+    const next = [...badgesRef.current, ...fresh];
+    badgesRef.current = next;
+    setBadges(next);
+    saveBadges(next);
+    fresh.forEach((id, i) => {
+      const key = ++toastKey.current;
+      window.setTimeout(() => setToasts((t) => [...t, { key, badge: BADGE_MAP[id] }]), i * 400);
+      window.setTimeout(() => setToasts((t) => t.filter((x) => x.key !== key)), 3200 + i * 400);
+    });
+  };
+
+  // Award badges for records earned before badges existed.
+  useEffect(() => {
+    const ids: BadgeId[] = [];
+    if (STORY.every((o) => stickers.includes(o.id))) ids.push('stickers');
+    if (Math.max(highScore, towerHighScore) >= SCORE_BADGE_THRESHOLD) ids.push('score10k');
+    if (towerBestFloor >= TOWER_BADGE_FLOOR) ids.push('tower10');
+    grant(ids);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const timers = useRef<number[]>([]);
   const later = (fn: () => void, ms: number) => {
@@ -185,18 +224,23 @@ export default function App() {
     setIsNewRecord(record);
   };
 
-  const clearStage = (heartsLeft: number, scoreSoFar: number) => {
+  const clearStage = (heartsLeft: number, scoreSoFar: number, battle: Round[]) => {
     const sb = stageBonus(stageIndex);
     const hb = heartBonus(heartsLeft);
     const total = scoreSoFar + sb + hb;
     setScore(total);
 
     const newSticker = !stickers.includes(opponent.id);
+    const nextStickers = newSticker ? [...stickers, opponent.id] : stickers;
     if (newSticker) {
-      const next = [...stickers, opponent.id];
-      setStickers(next);
-      saveStickers(next);
+      setStickers(nextStickers);
+      saveStickers(nextStickers);
     }
+
+    const earned = battleBadges(opponent.id, battle, heartsLeft);
+    if (total >= SCORE_BADGE_THRESHOLD) earned.push('score10k');
+    if (STORY.every((o) => nextStickers.includes(o.id))) earned.push('stickers');
+    grant(earned);
 
     const isLast = stageIndex === STORY.length - 1;
     const healed = !isLast && heartsLeft < PLAYER_MAX_HEARTS;
@@ -212,10 +256,17 @@ export default function App() {
     }
   };
 
-  const clearFloor = (heartsLeft: number, scoreSoFar: number) => {
+  const clearFloor = (heartsLeft: number, scoreSoFar: number, battle: Round[]) => {
     const fb = towerFloorBonus(floor);
     const hb = heartBonus(heartsLeft);
-    setScore(scoreSoFar + fb + hb);
+    const total = scoreSoFar + fb + hb;
+    setScore(total);
+
+    const earned = battleBadges(opponent.id, battle, heartsLeft);
+    if (total >= SCORE_BADGE_THRESHOLD) earned.push('score10k');
+    if (floor >= TOWER_BADGE_FLOOR) earned.push('tower10');
+    grant(earned);
+
     const healed = heartsLeft < PLAYER_MAX_HEARTS;
     if (healed) setPlayerHearts(heartsLeft + 1);
     if (floor > towerBestFloor) {
@@ -272,10 +323,17 @@ export default function App() {
       setOpponentHearts(nextOpponentHearts);
       setLine(pickLine(opponent.reactions[result]));
       sound(result);
+      grant(roundBadges(nextHistory, nextStreak, nextScore));
 
       if (nextOpponentHearts <= 0) {
         setIsStageOver(true);
-        later(() => (mode === 'tower' ? clearFloor(nextPlayerHearts, nextScore) : clearStage(nextPlayerHearts, nextScore)), 1400);
+        later(
+          () =>
+            mode === 'tower'
+              ? clearFloor(nextPlayerHearts, nextScore, nextHistory)
+              : clearStage(nextPlayerHearts, nextScore, nextHistory),
+          1400,
+        );
       } else if (nextPlayerHearts <= 0) {
         setIsStageOver(true);
         later(() => {
@@ -337,6 +395,30 @@ export default function App() {
         </div>
       </header>
 
+      {/* Badge toasts */}
+      <div className="fixed top-24 inset-x-0 z-50 flex flex-col items-center gap-2 px-4 pointer-events-none" aria-live="polite">
+        <AnimatePresence>
+          {toasts.map(({ key, badge }) => (
+            <motion.div
+              key={key}
+              initial={{ y: -20, opacity: 0, scale: 0.9 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: -10, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+              className="flex items-center gap-3 pl-2 pr-4 py-2 rounded-full bg-white/95 border-2 border-amber-200 shadow-lg shadow-amber-100"
+            >
+              <span className="w-9 h-9 rounded-full bg-linear-to-br from-amber-100 to-orange-100 flex items-center justify-center text-xl">
+                {badge.emoji}
+              </span>
+              <span className="text-xs font-black text-amber-500">
+                🏅 バッジ ゲット！
+                <span className="block text-sm text-rose-500">{badge.name}</span>
+              </span>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+
       <main className="max-w-md mx-auto p-4 md:p-6">
         <AnimatePresence mode="wait">
           {screen === 'title' && (
@@ -344,6 +426,7 @@ export default function App() {
               <TitleScreen
                 highScore={highScore}
                 stickers={stickers}
+                badges={badges}
                 hasBaseStickers={hasBaseStickers}
                 towerUnlocked={towerUnlocked}
                 towerBestFloor={towerBestFloor}
@@ -728,6 +811,7 @@ function HealBadge() {
 function TitleScreen({
   highScore,
   stickers,
+  badges,
   hasBaseStickers,
   towerUnlocked,
   towerBestFloor,
@@ -738,6 +822,7 @@ function TitleScreen({
 }: {
   highScore: number;
   stickers: string[];
+  badges: string[];
   hasBaseStickers: boolean;
   towerUnlocked: boolean;
   towerBestFloor: number;
@@ -815,6 +900,8 @@ function TitleScreen({
         </div>
       </Card>
 
+      <BadgeBook badges={badges} />
+
       {towerUnlocked ? (
         <Card className="p-5 text-center bg-linear-to-br from-sky-50/90 to-violet-50/90">
           <div className="flex items-center justify-center gap-2 text-xl font-black text-violet-500 mb-1">
@@ -846,6 +933,67 @@ function TitleScreen({
         </Card>
       )}
     </div>
+  );
+}
+
+function BadgeBook({ badges }: { badges: string[] }) {
+  const [open, setOpen] = useState(false);
+  const earned = BADGES.filter((b) => badges.includes(b.id)).length;
+  return (
+    <Card className="p-4 text-center">
+      <button onClick={() => setOpen(!open)} className="w-full" aria-expanded={open}>
+        <div className="flex items-center justify-center gap-1 text-xs font-bold text-rose-400 mb-2">
+          🏅 バッジ {earned}/{BADGES.length} {earned === BADGES.length && '👑'}
+        </div>
+        <div className="grid grid-cols-6 gap-1.5 justify-items-center w-fit mx-auto">
+          {BADGES.map((b) => (
+            <span
+              key={b.id}
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-sm ${
+                badges.includes(b.id) ? 'bg-linear-to-br from-amber-100 to-orange-100' : 'bg-slate-100 text-slate-300 text-xs font-black'
+              }`}
+            >
+              {badges.includes(b.id) ? b.emoji : '?'}
+            </span>
+          ))}
+        </div>
+        <div className="mt-2 text-[11px] font-black text-rose-300">{open ? 'とじる ▲' : 'ミッションを みる ▼'}</div>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden text-left space-y-1.5"
+          >
+            {BADGES.map((b) => {
+              const has = badges.includes(b.id);
+              return (
+                <li
+                  key={b.id}
+                  className={`flex items-center gap-3 rounded-2xl px-3 py-2 first:mt-3 ${has ? 'bg-amber-50' : 'bg-slate-50'}`}
+                >
+                  <span
+                    className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-lg ${
+                      has ? 'bg-linear-to-br from-amber-100 to-orange-100 shadow-sm' : 'bg-slate-100 grayscale opacity-50'
+                    }`}
+                  >
+                    {b.emoji}
+                  </span>
+                  <span className="min-w-0">
+                    <span className={`block text-xs font-black ${has ? 'text-amber-600' : 'text-slate-400'}`}>
+                      {b.name} {has && '✓'}
+                    </span>
+                    <span className={`block text-[11px] font-bold ${has ? 'text-rose-900/60' : 'text-slate-400'}`}>{b.desc}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </Card>
   );
 }
 

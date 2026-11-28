@@ -12,6 +12,7 @@ const KEYS = {
   stickers: 'fuwafuwa-janken:stickers',
   towerBestFloor: 'fuwafuwa-janken:tower-best-floor',
   towerHighScore: 'fuwafuwa-janken:tower-high-score',
+  badges: 'fuwafuwa-janken:badges',
 } as const;
 
 type NumberKey = 'highScore' | 'towerBestFloor' | 'towerHighScore';
@@ -42,6 +43,23 @@ export function loadStickers(): string[] {
     return [...new Set(ids.map((id) => (id === 'bear' ? 'penguin' : id)))];
   } catch {
     return [];
+  }
+}
+
+export function loadBadges(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEYS.badges) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBadges(ids: string[]) {
+  try {
+    localStorage.setItem(KEYS.badges, JSON.stringify(ids));
+  } catch {
+    // Ignore: badges just won't be remembered.
   }
 }
 
