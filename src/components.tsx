@@ -115,12 +115,27 @@ export function Hearts({ current, max, color = 'text-rose-400', size = 'w-5 h-5'
   );
 }
 
-export function PrimaryButton({ children, onClick, className = '' }: { children: React.ReactNode; onClick: () => void; className?: string }) {
+const buttonTones = {
+  rose: 'from-rose-400 to-pink-400 hover:from-rose-500 hover:to-pink-500 shadow-rose-200 border-rose-500/40',
+  sky: 'from-violet-400 to-sky-400 hover:from-violet-500 hover:to-sky-500 shadow-violet-200 border-violet-500/40',
+};
+
+export function PrimaryButton({
+  children,
+  onClick,
+  className = '',
+  tone = 'rose',
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  className?: string;
+  tone?: keyof typeof buttonTones;
+}) {
   return (
     <motion.button
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
-      className={`px-8 py-3 bg-linear-to-r from-rose-400 to-pink-400 hover:from-rose-500 hover:to-pink-500 text-white text-base font-black rounded-full shadow-lg shadow-rose-200 border-b-4 border-rose-500/40 active:border-b-2 transition-colors ${className}`}
+      className={`px-8 py-3 bg-linear-to-r ${buttonTones[tone]} text-white text-base font-black rounded-full shadow-lg border-b-4 active:border-b-2 transition-colors ${className}`}
     >
       {children}
     </motion.button>
