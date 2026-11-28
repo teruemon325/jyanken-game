@@ -36,7 +36,10 @@ export function saveNumber(key: NumberKey, value: number) {
 export function loadStickers(): string[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEYS.stickers) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    if (!Array.isArray(parsed)) return [];
+    const ids = parsed.filter((id): id is string => typeof id === 'string');
+    // The bear was replaced by the penguin; carry an earned sticker over.
+    return [...new Set(ids.map((id) => (id === 'bear' ? 'penguin' : id)))];
   } catch {
     return [];
   }

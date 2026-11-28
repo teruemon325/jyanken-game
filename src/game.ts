@@ -56,15 +56,6 @@ export function randomChoice(): Choice {
   return pickOne(CHOICES);
 }
 
-export const shuffle = <T,>(items: T[]): T[] => {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-};
-
 /** One finished round, stored from the player's point of view. */
 export interface Round {
   player: Choice;
@@ -88,7 +79,7 @@ export type HabitId =
 
 export interface Habit {
   id: HabitId;
-  /** Short description, used as a quiz answer. */
+  /** Short description, shown when the habit is revealed. */
   label: string;
   /** Lines that hint at this habit. */
   hints: string[];
@@ -201,7 +192,7 @@ export interface Opponent {
   pick: (history: Round[]) => Choice;
   /** Optional hint that depends on the battle so far (overrides `hints`). */
   hintFor?: (history: Round[]) => string;
-  /** The habit behind this opponent, when it has exactly one (used by the quiz). */
+  /** The habit behind this opponent, when it has exactly one (revealed in the tower). */
   habitId?: HabitId;
 }
 
@@ -254,16 +245,16 @@ export const OPPONENTS: Opponent[] = [
     habitId: 'winStay',
   },
   {
-    id: 'bear',
-    name: 'クマ',
-    emoji: '🐻',
+    id: 'penguin',
+    name: 'ペンギン',
+    emoji: '🐧',
     hearts: 3,
-    theme: THEMES.amber,
-    intro: 'のっし のっし… ボクは じゅんばんを まもるのが すき なんだ',
-    hints: ['グー、チョキ、パー… じゅんばん だいじ', 'つぎは なにを だす ばんかな〜', 'いち、に、さん… ♪'],
+    theme: THEMES.sky,
+    intro: 'ぺたぺた… ボクたちは じゅんばんに ならんで あるくのが とくい なんだ',
+    hints: ['グー、チョキ、パー… じゅんばんこ', 'つぎは なにを だす ばんかな〜', 'いち、に、さん… ぺたぺた♪'],
     reactions: {
-      win: ['あれれ〜？', 'いたたた…'],
-      lose: ['じゅんばん どおり！', 'がおー！'],
+      win: ['つるっ… すべっちゃった', 'ぺた〜…'],
+      lose: ['じゅんばん どおり！', 'ぺんぺん♪'],
       draw: ['おなじだね〜', 'ふむふむ'],
     },
     pick: (history) => pickWithHabit(HABITS.cycle, history, 0.8),
@@ -328,7 +319,7 @@ const TOWER_ANIMALS: { name: string; emoji: string; theme: Theme; reactions: Rec
   { name: 'コアラ', emoji: '🐨', theme: THEMES.sky, reactions: { win: ['ねむい から かな…', 'ふにゃ〜'], lose: ['ゆっくり かち〜', 'えへへ'], draw: ['まったり あいこ', 'ふぁ〜あ'] } },
   { name: 'ブタ', emoji: '🐷', theme: THEMES.pink, reactions: { win: ['ぶひっ！？', 'くやしい ぶ〜'], lose: ['ぶっひっひ♪', 'かった ぶ〜'], draw: ['ぶ？', 'おなじ だね〜'] } },
   { name: 'カエル', emoji: '🐸', theme: THEMES.lime, reactions: { win: ['けろっ！？', 'げろげろ…'], lose: ['けろけろ♪', 'ぴょーん！'], draw: ['けろ？', 'あいこ けろ'] } },
-  { name: 'ペンギン', emoji: '🐧', theme: THEMES.sky, reactions: { win: ['すべっちゃった…', 'ぺたぺた…'], lose: ['ぺんぺん♪', 'すいすい かち！'], draw: ['つるっ？', 'おなじ〜'] } },
+  { name: 'フクロウ', emoji: '🦉', theme: THEMES.violet, reactions: { win: ['ほーっ！？', 'みとおせなかった…'], lose: ['ほっほー♪', 'よるの かち！'], draw: ['ほう？', 'おなじ だね'] } },
   { name: 'ハムスター', emoji: '🐹', theme: THEMES.amber, reactions: { win: ['ほっぺ しぼむ〜', 'ちゅ…'], lose: ['ほっぺ ぱんぱん♪', 'ちゅちゅ！'], draw: ['もぐ？', 'あいこ ちゅ'] } },
   { name: 'イヌ', emoji: '🐶', theme: THEMES.orange, reactions: { win: ['くぅ〜ん', 'わふっ！？'], lose: ['わんわん♪', 'しっぽ ふりふり！'], draw: ['わふ？', 'おそろい わん'] } },
   { name: 'サル', emoji: '🐵', theme: THEMES.amber, reactions: { win: ['うきーっ！？', 'しっぱい…'], lose: ['うっきっき♪', 'よそうどおり！'], draw: ['うき？', 'まねっこ？'] } },
@@ -341,7 +332,6 @@ export const TOWER_START_HEARTS = 3;
 export const towerOpponentHearts = (floor: number) => Math.min(2 + Math.floor(floor / 3), 6);
 export const towerHabitChance = (floor: number) => Math.max(0.85 - (floor - 1) * 0.02, 0.55);
 export const towerFloorBonus = (floor: number) => 100 * floor;
-export const QUIZ_BONUS = 300;
 
 export function makeTowerOpponent(floor: number, previousHabit?: HabitId): Opponent {
   const animal = pickOne(TOWER_ANIMALS);
@@ -359,12 +349,6 @@ export function makeTowerOpponent(floor: number, previousHabit?: HabitId): Oppon
     pick: (history) => pickWithHabit(habit, history, chance),
     habitId: habit.id,
   };
-}
-
-/** Three quiz answers: the right habit and two others, shuffled. */
-export function quizOptions(answer: HabitId): HabitId[] {
-  const others = shuffle(HABIT_IDS.filter((id) => id !== answer)).slice(0, 2);
-  return shuffle([answer, ...others]);
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { Sparkles, Home, Volume2, VolumeX, Trophy, Heart, Eye, Zap, Sticker, Lock, Castle, Check, X } from 'lucide-react';
+import { Sparkles, Home, Volume2, VolumeX, Trophy, Heart, Eye, Zap, Sticker, Lock, Castle } from 'lucide-react';
 import { audioEngine } from './audio';
 import {
   Choice,
@@ -24,9 +24,7 @@ import {
   UNICORN_SWITCH_EVERY,
   hintFor,
   makeTowerOpponent,
-  quizOptions,
   towerFloorBonus,
-  QUIZ_BONUS,
   TOWER_START_HEARTS,
   PLAYER_MAX_HEARTS,
   WIN_POINTS,
@@ -38,7 +36,7 @@ import { loadNumber, saveNumber, loadStickers, saveStickers } from './storage';
 import { Background, Celebration, HandSlot, Hearts, PrimaryButton, SecondaryButton, Card } from './components';
 
 type Mode = 'story' | 'tower';
-type Screen = 'title' | 'intro' | 'battle' | 'clear' | 'quiz' | 'gameover' | 'allclear';
+type Screen = 'title' | 'intro' | 'battle' | 'clear' | 'gameover' | 'allclear';
 
 const resultText: Record<Result, { title: string; color: string }> = {
   win: { title: 'かち！', color: 'from-rose-500 to-pink-400' },
@@ -80,13 +78,6 @@ export default function App() {
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [isNewBestFloor, setIsNewBestFloor] = useState(false);
   const [clearInfo, setClearInfo] = useState({ stageBonus: 0, heartBonus: 0, newSticker: false, healed: false, towerUnlocked: false });
-  const [quiz, setQuiz] = useState<{ options: HabitId[]; answer: HabitId; picked: HabitId | null; floorBonus: number; healed: boolean }>({
-    options: [],
-    answer: 'rock',
-    picked: null,
-    floorBonus: 0,
-    healed: false,
-  });
 
   const towerUnlocked = stickers.includes(SECRET_BOSS.id);
   const hasBaseStickers = BASE_STICKERS.every((id) => stickers.includes(id));
@@ -169,7 +160,7 @@ export default function App() {
   };
 
   const goHome = () => {
-    const inProgress = screen === 'intro' || screen === 'battle' || screen === 'clear' || screen === 'quiz';
+    const inProgress = screen === 'intro' || screen === 'battle' || screen === 'clear';
     if (inProgress && !window.confirm('タイトルに もどる？ いまの スコアは きえちゃうよ')) return;
     clearTimers();
     resetRoundView();
@@ -221,28 +212,20 @@ export default function App() {
     }
   };
 
-  const clearFloor = (scoreSoFar: number) => {
-    const floorBonus = towerFloorBonus(floor);
-    setScore(scoreSoFar + floorBonus);
+  const clearFloor = (heartsLeft: number, scoreSoFar: number) => {
+    const fb = towerFloorBonus(floor);
+    const hb = heartBonus(heartsLeft);
+    setScore(scoreSoFar + fb + hb);
+    const healed = heartsLeft < PLAYER_MAX_HEARTS;
+    if (healed) setPlayerHearts(heartsLeft + 1);
     if (floor > towerBestFloor) {
       setTowerBestFloor(floor);
       saveNumber('towerBestFloor', floor);
       setIsNewBestFloor(true);
     }
-    const answer = opponent.habitId ?? 'rock';
-    setQuiz({ options: quizOptions(answer), answer, picked: null, floorBonus, healed: false });
+    setClearInfo({ stageBonus: fb, heartBonus: hb, newSticker: false, healed, towerUnlocked: false });
     sound('win');
-    setScreen('quiz');
-  };
-
-  const answerQuiz = (picked: HabitId) => {
-    if (quiz.picked) return;
-    const correct = picked === quiz.answer;
-    const healed = correct && playerHearts < PLAYER_MAX_HEARTS;
-    if (correct) setScore((s) => s + QUIZ_BONUS);
-    if (healed) setPlayerHearts((h) => h + 1);
-    setQuiz({ ...quiz, picked, healed });
-    sound(correct ? 'win' : 'lose');
+    setScreen('clear');
   };
 
   const handleChoice = (choice: Choice) => {
@@ -292,7 +275,7 @@ export default function App() {
 
       if (nextOpponentHearts <= 0) {
         setIsStageOver(true);
-        later(() => (mode === 'tower' ? clearFloor(nextScore) : clearStage(nextPlayerHearts, nextScore)), 1400);
+        later(() => (mode === 'tower' ? clearFloor(nextPlayerHearts, nextScore) : clearStage(nextPlayerHearts, nextScore)), 1400);
       } else if (nextPlayerHearts <= 0) {
         setIsStageOver(true);
         later(() => {
@@ -398,7 +381,7 @@ export default function App() {
                   <Tip>💡 あいての ことばに「くせ」の ヒントが かくれてるよ。みやぶって かとう！</Tip>
                 )}
                 {mode === 'tower' && floor === 1 && (
-                  <Tip>💡 タワーでは くせが まいかい ランダム！ たおしたあとの「くせ あて クイズ」に せいかいすると ハートが かいふく するよ</Tip>
+                  <Tip>💡 タワーでは くせが まいかい ランダム！ ことばを ヒントに みやぶろう。1かい のぼるごとに ハートが 1つ かいふく するよ</Tip>
                 )}
                 <div className="mt-5 flex items-center justify-center gap-2 text-sm font-bold text-rose-400">
                   あなたの ハート <Hearts current={playerHearts} max={PLAYER_MAX_HEARTS} />
@@ -566,20 +549,41 @@ export default function App() {
           )}
 
           {screen === 'clear' && (
-            <motion.div key={`clear-${opponent.id}`} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
+            <motion.div key={`clear-${mode}-${opponent.id}`} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
               <Card className="p-6 text-center overflow-hidden">
                 {!reduceMotion && <Celebration count={18} />}
                 <div className="text-sm font-black text-rose-300 tracking-widest mb-1">{stageLabel} クリア！</div>
                 <div className={`text-2xl font-black mb-4 ${opponent.theme.text}`}>{opponent.name}に かった！</div>
-                <StickerGet opponent={opponent} isNew={clearInfo.newSticker} />
+                {mode === 'story' ? (
+                  <StickerGet opponent={opponent} isNew={clearInfo.newSticker} />
+                ) : (
+                  <div className={`mb-4 rounded-2xl border-2 ${opponent.theme.bubble} px-4 py-3 text-sm font-bold text-rose-900/80`}>
+                    {opponent.emoji} {opponent.name}の くせは
+                    <div className={`text-base font-black mt-1 ${opponent.theme.text}`}>
+                      「{opponent.habitId ? HABITS[opponent.habitId].label : '？'}」
+                    </div>
+                    だったよ！
+                  </div>
+                )}
                 <ScoreLines
                   lines={[
-                    ['クリアボーナス', clearInfo.stageBonus],
+                    [mode === 'tower' ? `${floor}かい クリアボーナス` : 'クリアボーナス', clearInfo.stageBonus],
                     ['のこりハート ボーナス', clearInfo.heartBonus],
                   ]}
                   total={score}
                 />
                 {clearInfo.healed && <HealBadge />}
+                {mode === 'tower' && (
+                  <div className="mt-5">
+                    {isNewBestFloor && floor === towerBestFloor && (
+                      <div className="mb-3 text-xs font-black text-amber-500">🏰 さいこう きろく こうしん！ {floor}かい</div>
+                    )}
+                    <div className="flex items-center justify-center gap-2 text-sm font-bold text-rose-400 mb-4">
+                      あなたの ハート <Hearts current={playerHearts} max={PLAYER_MAX_HEARTS} />
+                    </div>
+                    <PrimaryButton onClick={() => enterFloor(floor + 1, opponent.habitId)}>{floor + 1}かいへ のぼる！</PrimaryButton>
+                  </div>
+                )}
                 {nextOpponent && (
                   <div className="mt-5">
                     <div className="text-xs font-bold text-rose-300 mb-2">つぎの あいて</div>
@@ -599,75 +603,6 @@ export default function App() {
                     )}
                     <PrimaryButton onClick={() => enterStage(stageIndex + 1)}>つぎへ すすむ！</PrimaryButton>
                   </div>
-                )}
-              </Card>
-            </motion.div>
-          )}
-
-          {screen === 'quiz' && (
-            <motion.div key={`quiz-${floor}`} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}>
-              <Card className="p-6 text-center overflow-hidden">
-                {quiz.picked === quiz.answer && !reduceMotion && <Celebration count={16} />}
-                <div className="text-sm font-black text-rose-300 tracking-widest mb-1">{stageLabel} クリア！</div>
-                <div className="flex items-center justify-center gap-3 mb-4">
-                  <div className={`w-14 h-14 rounded-full bg-linear-to-br ${opponent.theme.bg} ring-4 ${opponent.theme.ring} flex items-center justify-center text-3xl`}>
-                    {opponent.emoji}
-                  </div>
-                  <div className={`text-xl font-black ${opponent.theme.text}`}>{opponent.name}の くせは どれ？</div>
-                </div>
-
-                <div className="space-y-2 mb-4">
-                  {quiz.options.map((id) => {
-                    const isAnswer = id === quiz.answer;
-                    const isPicked = id === quiz.picked;
-                    const revealed = quiz.picked !== null;
-                    return (
-                      <motion.button
-                        key={id}
-                        whileTap={revealed ? undefined : { scale: 0.97 }}
-                        onClick={() => answerQuiz(id)}
-                        disabled={revealed}
-                        className={`w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border-2 border-b-4 text-sm font-black text-left transition-colors ${
-                          revealed
-                            ? isAnswer
-                              ? 'bg-emerald-50 border-emerald-300 text-emerald-600'
-                              : isPicked
-                                ? 'bg-rose-50 border-rose-300 text-rose-400'
-                                : 'bg-white/60 border-slate-100 text-slate-300'
-                            : 'bg-white border-rose-100 text-rose-900/80 hover:bg-rose-50'
-                        }`}
-                      >
-                        <span>{HABITS[id].label}</span>
-                        {revealed && isAnswer && <Check className="w-5 h-5 shrink-0" />}
-                        {revealed && isPicked && !isAnswer && <X className="w-5 h-5 shrink-0" />}
-                      </motion.button>
-                    );
-                  })}
-                </div>
-
-                {quiz.picked && (
-                  <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                    <div className={`text-lg font-black mb-3 ${quiz.picked === quiz.answer ? 'text-emerald-500' : 'text-slate-400'}`}>
-                      {quiz.picked === quiz.answer ? 'せいかい！ みやぶったね✨' : 'ざんねん… つぎは みやぶろう！'}
-                    </div>
-                    <ScoreLines
-                      lines={[
-                        [`${floor}かい クリアボーナス`, quiz.floorBonus],
-                        ['くせ あて ボーナス', quiz.picked === quiz.answer ? QUIZ_BONUS : 0],
-                      ]}
-                      total={score}
-                    />
-                    {quiz.healed && <HealBadge />}
-                    {isNewBestFloor && floor === towerBestFloor && (
-                      <div className="mt-3 text-xs font-black text-amber-500">🏰 さいこう きろく こうしん！ {floor}かい</div>
-                    )}
-                    <div className="mt-5 flex items-center justify-center gap-2 text-sm font-bold text-rose-400">
-                      あなたの ハート <Hearts current={playerHearts} max={PLAYER_MAX_HEARTS} />
-                    </div>
-                    <PrimaryButton className="mt-4" onClick={() => enterFloor(floor + 1, opponent.habitId)}>
-                      {floor + 1}かいへ のぼる！
-                    </PrimaryButton>
-                  </motion.div>
                 )}
               </Card>
             </motion.div>
