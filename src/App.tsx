@@ -137,7 +137,7 @@ function HandSlot({ choice, isShaking, mirrored }: { choice: Choice | null; isSh
     return (
       <motion.div
         key={isShaking ? 'shaking' : choice}
-        initial={isShaking ? false : { scale: 0.5, opacity: 0 }}
+        initial={isShaking ? { y: 0, scale: 1 } : { scale: 0.5, opacity: 0 }}
         animate={isShaking ? { y: [0, -20, 0], scale: [1, 1.1, 1] } : { scale: 1, opacity: 1 }}
         transition={isShaking ? { repeat: Infinity, duration: 0.3 } : { type: 'spring', stiffness: 400, damping: 15 }}
         className={`text-7xl drop-shadow-lg ${mirrored ? 'scale-x-[-1]' : ''}`}
