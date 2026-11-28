@@ -92,23 +92,23 @@ export default function App() {
   return (
     <div className="min-h-screen bg-rose-50 text-rose-900 font-sans selection:bg-rose-200">
       {/* Header */}
-      <header className="p-6 flex justify-between items-center bg-white/80 backdrop-blur-md sticky top-0 z-10 border-b-4 border-rose-100">
-        <div className="flex items-center gap-3">
+      <header className="px-4 py-4 sm:p-6 flex justify-between items-center gap-2 bg-white/80 backdrop-blur-md sticky top-0 z-10 border-b-4 border-rose-100">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <motion.div 
             animate={{ rotate: [0, 10, -10, 0] }}
             transition={{ repeat: Infinity, duration: 2 }}
-            className="w-12 h-12 bg-rose-400 rounded-2xl flex items-center justify-center shadow-lg shadow-rose-200"
+            className="hidden min-[360px]:flex w-10 h-10 sm:w-12 sm:h-12 shrink-0 bg-rose-400 rounded-2xl items-center justify-center shadow-lg shadow-rose-200"
           >
-            <Sparkles className="w-7 h-7 text-white" />
+            <Sparkles className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
           </motion.div>
-          <h1 className="text-2xl font-black tracking-tight text-rose-500">
+          <h1 className="text-lg min-[360px]:text-xl sm:text-2xl font-black tracking-tight text-rose-500 whitespace-nowrap">
             ふわふわじゃんけん
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => setIsMuted(!isMuted)}
-            className={`p-3 rounded-full transition-all shadow-sm border-2 ${
+            className={`p-2.5 sm:p-3 rounded-full transition-all shadow-sm border-2 ${
               isMuted ? 'bg-slate-100 text-slate-400 border-slate-200' : 'bg-rose-100 text-rose-500 border-rose-200'
             }`}
             title={isMuted ? '音を出す' : '音を消す'}
@@ -117,7 +117,7 @@ export default function App() {
           </button>
           <button
             onClick={resetGame}
-            className="p-3 bg-white hover:bg-rose-100 text-rose-400 rounded-full transition-all shadow-sm border-2 border-rose-100 group"
+            className="p-2.5 sm:p-3 bg-white hover:bg-rose-100 text-rose-400 rounded-full transition-all shadow-sm border-2 border-rose-100 group"
             title="リセット"
           >
             <RotateCcw className="w-6 h-6 group-active:rotate-180 transition-transform duration-500" />
