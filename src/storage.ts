@@ -2,34 +2,40 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Saves the high score and collected stickers in this browser.
+ * Saves records and collected stickers in this browser.
  * Storage can be unavailable (private mode, blocked site data), so every
  * access is guarded and the game still works without it.
  */
 
-const HIGH_SCORE_KEY = 'fuwafuwa-janken:high-score';
-const STICKERS_KEY = 'fuwafuwa-janken:stickers';
+const KEYS = {
+  highScore: 'fuwafuwa-janken:high-score',
+  stickers: 'fuwafuwa-janken:stickers',
+  towerBestFloor: 'fuwafuwa-janken:tower-best-floor',
+  towerHighScore: 'fuwafuwa-janken:tower-high-score',
+} as const;
 
-export function loadHighScore(): number {
+type NumberKey = 'highScore' | 'towerBestFloor' | 'towerHighScore';
+
+export function loadNumber(key: NumberKey): number {
   try {
-    const value = Number(localStorage.getItem(HIGH_SCORE_KEY));
+    const value = Number(localStorage.getItem(KEYS[key]));
     return Number.isFinite(value) && value > 0 ? value : 0;
   } catch {
     return 0;
   }
 }
 
-export function saveHighScore(score: number) {
+export function saveNumber(key: NumberKey, value: number) {
   try {
-    localStorage.setItem(HIGH_SCORE_KEY, String(score));
+    localStorage.setItem(KEYS[key], String(value));
   } catch {
-    // Ignore: the score just won't be remembered.
+    // Ignore: the record just won't be remembered.
   }
 }
 
 export function loadStickers(): string[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STICKERS_KEY) ?? '[]');
+    const parsed = JSON.parse(localStorage.getItem(KEYS.stickers) ?? '[]');
     return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
@@ -38,7 +44,7 @@ export function loadStickers(): string[] {
 
 export function saveStickers(ids: string[]) {
   try {
-    localStorage.setItem(STICKERS_KEY, JSON.stringify(ids));
+    localStorage.setItem(KEYS.stickers, JSON.stringify(ids));
   } catch {
     // Ignore: stickers just won't be remembered.
   }
